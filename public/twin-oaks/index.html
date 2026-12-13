@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Private preview · Lodestone Consulting</title>
+<style>
+  html,body{height:100%;margin:0}
+  body{display:grid;place-items:center;background:#f4f6f8;color:#1d2733;font:16px/1.5 "Segoe UI",system-ui,-apple-system,Roboto,Helvetica,Arial,sans-serif}
+  main{width:min(92vw,380px);background:#fff;border:1px solid #d5dbe3;border-radius:10px;padding:28px 26px}
+  h1{font-size:20px;margin:0 0 6px}
+  p{margin:0 0 18px;color:#566273;font-size:14.5px}
+  label{display:block;font-size:13.5px;font-weight:600;margin-bottom:6px}
+  input{width:100%;box-sizing:border-box;font:inherit;padding:10px 12px;border:1px solid #b9c2cd;border-radius:6px}
+  button{margin-top:14px;width:100%;font:inherit;font-weight:600;padding:10px 12px;border:0;border-radius:6px;background:#1d2733;color:#fff;cursor:pointer}
+  button[disabled]{opacity:.6;cursor:progress}
+  input:focus-visible,button:focus-visible{outline:2px solid #1d4ed8;outline-offset:2px}
+  #msg{min-height:1.4em;margin:12px 0 0;font-size:13.5px;color:#b91c1c}
+</style>
+</head>
+<body>
+<main>
+  <h1>Private preview</h1>
+  <p>This page is shared by invitation. Enter the password you were given to open it.</p>
+  <form id="f" autocomplete="off">
+    <label for="pw">Password</label>
+    <input id="pw" type="password" required autofocus>
+    <button id="go" type="submit">Open</button>
+    <p id="msg" role="alert"></p>
+  </form>
+</main>
+<script src="payload.js"></script>
+<script>
+(function(){
+  var f = document.getElementById('f'), pw = document.getElementById('pw'), go = document.getElementById('go'), msg = document.getElementById('msg');
+  function bytes(s){ return Uint8Array.from(atob(s), function(c){ return c.charCodeAt(0); }); }
+  async function unlock(pass){
+    var P = window.__TO, km = await crypto.subtle.importKey('raw', new TextEncoder().encode(pass), 'PBKDF2', false, ['deriveKey']);
+    var key = await crypto.subtle.deriveKey({name:'PBKDF2', salt:bytes(P.salt), iterations:P.iter, hash:'SHA-256'}, km, {name:'AES-GCM', length:256}, false, ['decrypt']);
+    var pt = await crypto.subtle.decrypt({name:'AES-GCM', iv:bytes(P.iv)}, key, bytes(P.data));
+    return new TextDecoder().decode(pt);
+  }
+  async function attempt(pass, quiet){
+    if(!window.__TO || !window.crypto || !crypto.subtle){ msg.textContent = 'This browser cannot open the preview. Try a current version of Chrome, Edge, Firefox or Safari.'; return; }
+    go.disabled = true; msg.textContent = '';
+    try{
+      var html = await unlock(pass);
+      try{ sessionStorage.setItem('to_pw', pass); }catch(e){}
+      document.open(); document.write(html); document.close();
+    }catch(e){
+      go.disabled = false; try{ sessionStorage.removeItem('to_pw'); }catch(e2){}
+      if(!quiet){ msg.textContent = 'That password did not work.'; pw.select(); }
+    }
+  }
+  f.addEventListener('submit', function(e){ e.preventDefault(); attempt(pw.value, false); });
+  var saved = null; try{ saved = sessionStorage.getItem('to_pw'); }catch(e){}
+  if(saved) attempt(saved, true);
+})();
+</script>
+</body>
+</html>
